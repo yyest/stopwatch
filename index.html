@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>太极秒表计时器 - 在线秒表</title>
+    <meta name="description" content="一个精美的在线秒表计时器，以旋转的太极阴阳图为背景，精准计时，支持开始、暂停、重置，键盘快捷键操作。">
+    <meta name="keywords" content="秒表,计时器,在线秒表,太极秒表,太极计时器,网页秒表">
+    <style>
+        :root {
+            --bg: #1e1e1e;
+            --surface: #2a2a2a;
+            --text: #e0e0e0;
+            --text-secondary: #aaaaaa;
+            --accent: #ffffff;
+            --btn-start-bg: #1a1a1a;
+            --btn-start-text: #ffffff;
+            --btn-reset-bg: #f0f0f0;
+            --btn-reset-text: #1a1a1a;
+            --btn-pause-bg: #333333;
+            --btn-pause-text: #ffcc00;
+            --ring-color: rgba(255, 255, 255, 0.25);
+            --tick-color: rgba(255, 255, 255, 0.5);
+            --tick-major-color: rgba(255, 255, 255, 0.8);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: radial-gradient(ellipse at center, #2c2c2c 0%, #141414 70%, #0a0a0a 100%);
+            font-family: 'SF Mono', 'Fira Code', 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+
+        .main-container {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 28px;
+            padding: 20px;
+        }
+
+        .taiji-wrapper {
+            position: relative;
+            width: min(80vw, 440px);
+            height: min(80vw, 440px);
+        }
+
+        .taiji-outer {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow:
+                0 0 60px rgba(255, 255, 255, 0.06),
+                0 0 120px rgba(0, 0, 0, 0.5),
+                0 0 0 2px rgba(255, 255, 255, 0.08),
+                0 0 0 8px rgba(255, 255, 255, 0.03);
+            transition: transform 0.45s cubic-bezier(0.25, 0.1, 0.25, 1);
+            will-change: transform;
+        }
+
+        .taiji-outer.no-transition {
+            transition: none !important;
+        }
+
+        .taiji-outer canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+        }
+
+        .indicator-dot {
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 14px;
+            height: 14px;
+            background: #ffffff;
+            border-radius: 50%;
+            z-index: 10;
+            box-shadow:
+                0 0 10px rgba(255, 255, 255, 0.7),
+                0 0 24px rgba(255, 255, 255, 0.35),
+                0 0 40px rgba(255, 255, 255, 0.15);
+            pointer-events: none;
+        }
+
+        .time-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+            pointer-events: none;
+            text-align: center;
+        }
+
+        .time-text {
+            font-size: clamp(2rem, 5vw, 3.4rem);
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: #ffffff;
+            text-shadow:
+                0 0 12px rgba(0, 0, 0, 0.9),
+                0 0 28px rgba(0, 0, 0, 0.7),
+                0 0 48px rgba(0, 0, 0, 0.5),
+                0 2px 4px rgba(0, 0, 0, 0.8);
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            font-family: 'SF Mono', 'Fira Code', 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
+        }
+
+        .time-milliseconds {
+            font-size: 0.55em;
+            letter-spacing: 0.04em;
+            opacity: 0.85;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 90px;
+            padding: 14px 28px;
+            border: none;
+            border-radius: 50px;
+            font-size: 1rem;
+            font-weight: 600;
+            font-family: 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            outline: none;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn:active {
+            transform: scale(0.94);
+            transition: transform 0.1s ease;
+        }
+
+        .btn-start {
+            background: #1a1a1a;
+            color: #ffffff;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+        .btn-start:hover:not(:disabled) {
+            background: #252525;
+            border-color: rgba(255, 255, 255, 0.5);
+            box-shadow: 0 6px 28px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 255, 255, 0.04);
+            transform: translateY(-2px);
+        }
+
+        .btn-pause {
+            background: #2a2a2a;
+            color: #ffcc00;
+            border: 2px solid rgba(255, 204, 0, 0.4);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+        .btn-pause:hover:not(:disabled) {
+            background: #333333;
+            border-color: rgba(255, 204, 0, 0.7);
+            box-shadow: 0 6px 28px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 204, 0, 0.06);
+            transform: translateY(-2px);
+        }
+
+        .btn-reset {
+            background: #f0f0f0;
+            color: #1a1a1a;
+            border: 2px solid rgba(0, 0, 0, 0.15);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+        .btn-reset:hover:not(:disabled) {
+            background: #ffffff;
+            border-color: rgba(0, 0, 0, 0.3);
+            box-shadow: 0 6px 28px rgba(0, 0, 0, 0.4), 0 0 0 4px rgba(255, 255, 255, 0.06);
+            transform: translateY(-2px);
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            pointer-events: none;
+            filter: grayscale(30%);
+        }
+
+        @media (max-width: 520px) {
+            .btn-group {
+                gap: 14px;
+            }
+            .btn {
+                min-width: 70px;
+                padding: 12px 20px;
+                font-size: 0.9rem;
+                letter-spacing: 0.03em;
+            }
+            .taiji-wrapper {
+                width: min(78vw, 340px);
+                height: min(78vw, 340px);
+            }
+            .indicator-dot {
+                width: 10px;
+                height: 10px;
+                top: -4px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .btn {
+                min-width: 56px;
+                padding: 10px 16px;
+                font-size: 0.8rem;
+                letter-spacing: 0.02em;
+            }
+            .btn-group {
+                gap: 10px;
+            }
+            .taiji-wrapper {
+                width: min(76vw, 280px);
+                height: min(76vw, 280px);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-container" id="mainContainer">
+        <div class="taiji-wrapper">
+            <div class="taiji-outer no-transition" id="taijiOuter">
+                <canvas id="taijiCanvas" aria-label="阴阳鱼太极图"></canvas>
+            </div>
+            <div class="indicator-dot" title="参考标记（0秒位置）"></div>
+            <div class="time-display">
+                <span class="time-text" id="timeDisplay">00:00<span class="time-milliseconds">.00</span></span>
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn btn-start" id="btnStartPause" title="开始计时（空格键）">开 始</button>
+            <button class="btn btn-reset" id="btnReset" title="重置归零（R键）">重 置</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ============ DOM 元素 ============
+            const taijiOuter = document.getElementById('taijiOuter');
+            const canvas = document.getElementById('taijiCanvas');
+            const ctx = canvas.getContext('2d');
+            const timeDisplay = document.getElementById('timeDisplay');
+            const btnStartPause = document.getElementById('btnStartPause');
+            const btnReset = document.getElementById('btnReset');
+
+            // ============ 状态变量 ============
+            const STATE = { IDLE: 'idle', RUNNING: 'running', PAUSED: 'paused', RESETTING: 'resetting' };
+            let currentState = STATE.IDLE;
+            let startTimestamp = null;       // 当前计时段的开始时间戳（performance.now）
+            let elapsedBeforePause = 0;      // 暂停前已累计的毫秒数
+            let totalElapsedMs = 0;          // 总经过毫秒数（实时更新）
+            let currentRotationAngle = 0;    // 当前旋转角度（度）
+            let rafId = null;
+            let isTransitioning = false;     // 是否正在执行CSS过渡（重置动画）
+
+            // ============ Canvas 初始化 ============
+            const LOGICAL_SIZE = 500;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = LOGICAL_SIZE * dpr;
+            canvas.height = LOGICAL_SIZE * dpr;
+            canvas.style.width = '100%';
+            canvas.style.height = '100%';
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(dpr, dpr);
+
+            const cx = LOGICAL_SIZE / 2;
+            const cy = LOGICAL_SIZE / 2;
+            const taijiRadius = LOGICAL_SIZE * 0.38;
+            const ringInnerRadius = LOGICAL_SIZE * 0.435;
+            const ringOuterRadius = LOGICAL_SIZE * 0.465;
+            const eyeRadius = taijiRadius * 0.12;
+
+            function drawTaijiWithRing() {
+                ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
+
+                // 刻度环
+                const totalTicks = 60;
+                for (let i = 0; i < totalTicks; i++) {
+                    const angle = (i / totalTicks) * Math.PI * 2 - Math.PI / 2;
+                    const isMajor = (i % 5 === 0);
+                    const innerR = isMajor ? ringInnerRadius - 2 : ringInnerRadius + 2;
+                    const outerR = isMajor ? ringOuterRadius + 6 : ringOuterRadius;
+                    const x1 = cx + innerR * Math.cos(angle);
+                    const y1 = cy + innerR * Math.sin(angle);
+                    const x2 = cx + outerR * Math.cos(angle);
+                    const y2 = cy + outerR * Math.sin(angle);
+
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.strokeStyle = isMajor ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.35)';
+                    ctx.lineWidth = isMajor ? 2.2 : 1.0;
+                    ctx.lineCap = 'round';
+                    ctx.stroke();
+                }
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, ringInnerRadius, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, ringOuterRadius, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 0.8;
+                ctx.stroke();
+
+                // 太极图
+                const R = taijiRadius;
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, 0, Math.PI * 2);
+                ctx.fillStyle = '#0a0a0a';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2);
+                ctx.fillStyle = '#f8f8f8';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy - R / 2, R / 2, -Math.PI / 2, Math.PI / 2);
+                ctx.fillStyle = '#0a0a0a';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy + R / 2, R / 2, Math.PI / 2, -Math.PI / 2);
+                ctx.fillStyle = '#f8f8f8';
+                ctx.fill();
+
+                const eyeR = eyeRadius;
+                ctx.beginPath();
+                ctx.arc(cx, cy - R / 2, eyeR, 0, Math.PI * 2);
+                ctx.fillStyle = '#f8f8f8';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy + R / 2, eyeR, 0, Math.PI * 2);
+                ctx.fillStyle = '#0a0a0a';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                const glowGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.08);
+                glowGrad.addColorStop(0, 'rgba(180,180,180,0.25)');
+                glowGrad.addColorStop(1, 'rgba(180,180,180,0)');
+                ctx.beginPath();
+                ctx.arc(cx, cy, R * 0.08, 0, Math.PI * 2);
+                ctx.fillStyle = glowGrad;
+                ctx.fill();
+            }
+
+            drawTaijiWithRing();
+
+            // ============ 旋转控制 ============
+            function setRotationAngle(degrees) {
+                taijiOuter.style.transform = `rotate(${degrees}deg)`;
+                currentRotationAngle = degrees;
+            }
+
+            function getComputedRotationAngle() {
+                const computed = window.getComputedStyle(taijiOuter).transform;
+                if (!computed || computed === 'none') return currentRotationAngle;
+                const matrixMatch = computed.match(/matrix\(([^)]+)\)/);
+                if (!matrixMatch) return currentRotationAngle;
+                const values = matrixMatch[1].split(',').map(parseFloat);
+                const a = values[0];
+                const b = values[1];
+                let angleRad = Math.atan2(b, a);
+                let angleDeg = angleRad * (180 / Math.PI);
+                if (angleDeg < 0) angleDeg += 360;
+                const base = Math.floor(currentRotationAngle / 360) * 360;
+                let adjusted = base + angleDeg;
+                while (adjusted - currentRotationAngle > 180) adjusted -= 360;
+                while (currentRotationAngle - adjusted > 180) adjusted += 360;
+                return adjusted;
+            }
+
+            // ============ 时间格式化 ============
+            function formatTime(ms) {
+                const totalMs = Math.max(0, Math.floor(ms));
+                const minutes = Math.floor(totalMs / 60000);
+                const seconds = Math.floor((totalMs % 60000) / 1000);
+                const centiseconds = Math.floor((totalMs % 1000) / 10);
+                return {
+                    mm: String(minutes).padStart(2, '0'),
+                    ss: String(seconds).padStart(2, '0'),
+                    cs: String(centiseconds).padStart(2, '0')
+                };
+            }
+
+            function updateTimeDisplay(ms) {
+                const { mm, ss, cs } = formatTime(ms);
+                timeDisplay.innerHTML = `${mm}:${ss}<span class="time-milliseconds">.${cs}</span>`;
+            }
+
+            // ============ 核心计时循环 ============
+            function rafLoop(timestamp) {
+                if (currentState !== STATE.RUNNING) {
+                    rafId = null;
+                    return;
+                }
+
+                if (startTimestamp === null) {
+                    startTimestamp = timestamp;
+                }
+
+                totalElapsedMs = elapsedBeforePause + (timestamp - startTimestamp);
+                const totalSeconds = totalElapsedMs / 1000;
+                const angleDeg = totalSeconds * 6;
+
+                taijiOuter.classList.add('no-transition');
+                setRotationAngle(angleDeg);
+                updateTimeDisplay(totalElapsedMs);
+
+                rafId = requestAnimationFrame(rafLoop);
+            }
+
+            function startRafLoop() {
+                if (rafId !== null) return;
+                startTimestamp = null;   // 将在第一帧设置
+                rafId = requestAnimationFrame(rafLoop);
+            }
+
+            function stopRafLoop() {
+                if (rafId !== null) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+            }
+
+            // ============ 按钮状态 ============
+            function updateButtons() {
+                if (isTransitioning) {
+                    btnStartPause.disabled = true;
+                    btnReset.disabled = true;
+                    return;
+                }
+
+                btnStartPause.disabled = false;
+                btnReset.disabled = false;
+
+                switch (currentState) {
+                    case STATE.IDLE:
+                        btnStartPause.textContent = '开 始';
+                        btnStartPause.className = 'btn btn-start';
+                        btnReset.disabled = true;
+                        break;
+                    case STATE.RUNNING:
+                        btnStartPause.textContent = '暂 停';
+                        btnStartPause.className = 'btn btn-pause';
+                        btnReset.disabled = false;
+                        break;
+                    case STATE.PAUSED:
+                        btnStartPause.textContent = '继 续';
+                        btnStartPause.className = 'btn btn-start';
+                        btnReset.disabled = false;
+                        break;
+                    case STATE.RESETTING:
+                        btnStartPause.disabled = true;
+                        btnReset.disabled = true;
+                        break;
+                }
+            }
+
+            // ============ 重置逻辑（带过渡动画） ============
+            function performReset() {
+                if (isTransitioning) return;
+                stopRafLoop();
+
+                const actualAngle = getComputedRotationAngle();
+                const targetAngle = Math.round(actualAngle / 360) * 360;
+
+                if (Math.abs(actualAngle - targetAngle) < 0.5 && Math.abs(targetAngle % 360) < 0.5) {
+                    finishReset();
+                    return;
+                }
+
+                isTransitioning = true;
+                currentState = STATE.RESETTING;
+                updateButtons();
+
+                taijiOuter.classList.remove('no-transition');
+                void taijiOuter.offsetWidth;
+                setRotationAngle(targetAngle);
+
+                const onTransitionEnd = function() {
+                    taijiOuter.removeEventListener('transitionend', onTransitionEnd);
+                    finishReset();
+                };
+                taijiOuter.addEventListener('transitionend', onTransitionEnd);
+
+                setTimeout(() => {
+                    if (isTransitioning) {
+                        taijiOuter.removeEventListener('transitionend', onTransitionEnd);
+                        finishReset();
+                    }
+                }, 600);
+            }
+
+            function finishReset() {
+                taijiOuter.classList.add('no-transition');
+                const targetAngle = Math.round(currentRotationAngle / 360) * 360;
+                setRotationAngle(targetAngle);
+
+                totalElapsedMs = 0;
+                elapsedBeforePause = 0;
+                startTimestamp = null;
+                currentState = STATE.IDLE;
+                isTransitioning = false;
+                updateTimeDisplay(0);
+                updateButtons();
+            }
+
+            // ============ 按钮事件 ============
+            btnStartPause.addEventListener('click', () => {
+                if (isTransitioning) return;
+
+                switch (currentState) {
+                    case STATE.IDLE:
+                        currentState = STATE.RUNNING;
+                        elapsedBeforePause = 0;
+                        totalElapsedMs = 0;
+                        startTimestamp = null;
+                        taijiOuter.classList.add('no-transition');
+                        updateButtons();
+                        updateTimeDisplay(0);
+                        startRafLoop();
+                        break;
+
+                    case STATE.RUNNING:
+                        stopRafLoop();
+                        elapsedBeforePause = totalElapsedMs;
+                        const angleNow = getComputedRotationAngle();
+                        setRotationAngle(angleNow);
+                        currentRotationAngle = angleNow;
+                        currentState = STATE.PAUSED;
+                        updateButtons();
+                        updateTimeDisplay(totalElapsedMs);
+                        break;
+
+                    case STATE.PAUSED:
+                        currentState = STATE.RUNNING;
+                        startTimestamp = null;
+                        taijiOuter.classList.add('no-transition');
+                        updateButtons();
+                        startRafLoop();
+                        break;
+                }
+            });
+
+            btnReset.addEventListener('click', () => {
+                if (isTransitioning) return;
+                if (currentState === STATE.IDLE) return;
+                performReset();
+            });
+
+            // ============ 键盘快捷键 ============
+            document.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
+                    return;
+                }
+                if (e.code === 'Space' || e.code === 'KeyS') {
+                    e.preventDefault();
+                    if (!isTransitioning) {
+                        btnStartPause.click();
+                    }
+                } else if (e.code === 'KeyR') {
+                    e.preventDefault();
+                    if (!isTransitioning && currentState !== STATE.IDLE) {
+                        btnReset.click();
+                    }
+                }
+            });
+
+            // ============ 页面可见性处理（已修复核心Bug） ============
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden && currentState === STATE.RUNNING) {
+                    // 隐藏时暂停动画循环，但保留当前时间基准
+                    stopRafLoop();
+                } else if (!document.hidden && currentState === STATE.RUNNING) {
+                    // 恢复可见时，重新计算总时间，并重置基准，避免时间跳跃或归零
+                    const now = performance.now();
+                    // 计算隐藏期间经过的总时间
+                    totalElapsedMs = elapsedBeforePause + (now - startTimestamp);
+                    // 将当前总时间视为“暂停前累计”，后续循环基于此继续
+                    elapsedBeforePause = totalElapsedMs;
+                    startTimestamp = now;   // 以当前时刻为新的起点
+                    
+                    updateTimeDisplay(totalElapsedMs);
+                    const totalSeconds = totalElapsedMs / 1000;
+                    const angleDeg = totalSeconds * 6;
+                    taijiOuter.classList.add('no-transition');
+                    setRotationAngle(angleDeg);
+                    updateButtons();
+                    
+                    // 确保动画循环重新启动（如果尚未启动）
+                    if (rafId === null) {
+                        rafId = requestAnimationFrame(rafLoop);
+                    }
+                }
+            });
+
+            // ============ 窗口调整 ============
+            let resizeDebounce = null;
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeDebounce);
+                resizeDebounce = setTimeout(() => {
+                    drawTaijiWithRing();
+                    const savedAngle = currentRotationAngle;
+                    taijiOuter.classList.add('no-transition');
+                    setRotationAngle(savedAngle);
+                }, 250);
+            });
+
+            // ============ 初始化 ============
+            updateTimeDisplay(0);
+            setRotationAngle(0);
+            updateButtons();
+            taijiOuter.classList.add('no-transition');
+
+            console.log('🕉️  太极秒表计时器已就绪（精准版）');
+            console.log('   - 修复了标签页切换导致的时间重置与不准问题');
+            console.log('   - 时间显示与指示点固定，不随太极旋转');
+            console.log('   - 空格键/S键：开始/暂停  |  R键：重置');
+            console.log('   - 太极旋转速率：6°/秒（与秒针同步）');
+        })();
+    </script>
+</body>
+</html>
